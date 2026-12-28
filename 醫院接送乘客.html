@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>救護車乘客安排</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#222;background:#f3f5f7}
+*{box-sizing:border-box}
+body{margin:0;padding:14px;max-width:1100px;margin-inline:auto}
+h1{font-size:21px;margin:8px 0 16px}h2{font-size:17px;margin:0 0 14px}
+.card{background:#fff;border-radius:13px;padding:15px;margin-bottom:14px;box-shadow:0 2px 8px #0000000d}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:11px}
+label{display:block;font-size:13px;color:#555;margin-bottom:5px}
+input,select,button{width:100%;min-height:42px;padding:10px;border:1px solid #cbd1d6;border-radius:8px;font:inherit;font-size:15px;background:#fff}
+button{background:#087653;color:#fff;border:0;font-weight:650;cursor:pointer}
+button.grey{background:#65717a}button.red{background:#c0392b;min-height:34px;padding:6px 9px;width:auto;font-size:13px}
+button:active{opacity:.85}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px;min-width:590px}
+th,td{border:1px solid #dce1e5;padding:8px;text-align:left;vertical-align:top}
+th{background:#eaf2ef}
+.empty{color:#92999f}.infect{background:#fff0c2;color:#805500;font-weight:650}
+.blocked{background:#fdecea;color:#b42318;font-weight:700}
+.msg{padding:10px;border-radius:8px;margin-top:10px;font-size:14px}
+.err{background:#fdecea;color:#b42318}.ok{background:#e6f4ea;color:#087653}
+.note{font-size:12px;color:#66717a;line-height:1.5}
+.actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{flex:1;min-width:130px}
+.summary{font-weight:650;margin:12px 0 0}
+@media(max-width:520px){body{padding:10px} .card{padding:12px}h1{font-size:19px}}
+@media print{body{background:#fff;padding:0}.card{box-shadow:none;border:1px solid #ddd;break-inside:avoid}.no-print{display:none!important}table{font-size:11px;min-width:0}}
+</style>
+</head>
+<body>
+<h1>🚑 天水圍醫院 → 博愛醫院 → 屯門醫院</h1>
+
+<section class="card">
+  <div class="grid">
+    <div><label for="date">日期</label><input type="date" id="date"></div>
+    <div><label for="car">班次 / 車牌</label><input id="car" placeholder="例如 AMB 1234"></div>
+    <div><label for="t1">天水圍出發時間</label><input type="time" id="t1"></div>
+    <div><label for="staff">接線員</label><input id="staff" placeholder="接線員姓名"></div>
+  </div>
+</section>
+
+<section class="card no-print">
+  <h2>新增乘客</h2>
+  <div class="grid">
+    <div><label for="name">姓名 *</label><input id="name" autocomplete="off"></div>
+    <div><label for="phone">電話</label><input id="phone" inputmode="tel"></div>
+    <div><label for="from">上車地點</label><select id="from"><option>天水圍醫院</option><option>博愛醫院</option></select></div>
+    <div><label for="to">落車地點</label><select id="to"><option>博愛醫院</option><option>屯門醫院</option></select></div>
+    <div><label for="pos">位置 *</label><select id="pos">
+      <option value="B1">床 B1</option><option value="B2">床 B2</option>
+      <option value="S1">座 S1</option><option value="S2">座 S2</option>
+      <option value="S3">座 S3</option><option value="S4">座 S4</option>
+      <option value="S1+S2">座 S1+S2（傳染佔2位）</option>
+      <option value="S3+S4">座 S3+S4（傳染佔2位）</option>
+    </select></div>
+    <div><label for="infect">傳染病？</label><select id="infect"><option value="否">否</option><option value="是">是 ★</option></select></div>
+    <div><label for="comp">陪同人數</label><input type="number" id="comp" value="0" min="0" max="10"></div>
+    <div><label for="need">特別需要</label><input id="need" placeholder="輪椅 / 氧氣"></div>
+  </div>
+  <p class="note">提示：傳染病座位乘客須選擇 S1+S2 或 S3+S4。傳染病人如在博愛醫院落車，其使用位置會在第二段標示封鎖。</p>
+  <button id="addBtn">＋ 加入安排</button>
+  <div id="msg" class="msg" hidden></div>
+</section>
+
+<section class="card">
+  <h2>座位 / 床位總覽</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>位置</th><th>第一段<br>天水圍 → 博愛</th><th>第二段<br>博愛 → 屯門</th></tr></thead>
+      <tbody id="map"></tbody>
+    </table>
+  </div>
+  <p id="summary" class="summary"></p>
+</section>
+
+<section class="card">
+  <h2>乘客名單</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>姓名</th><th>電話</th><th>上車 → 落車</th><th>位置</th><th>傳染</th><th>備註</th><th class="no-print">操作</th></tr></thead>
+      <tbody id="list"></tbody>
+    </table>
+  </div>
+  <p class="note">資料會保存在目前裝置及瀏覽器。請勿在共用或未受保護的裝置保存真實病人個人資料。</p>
+  <div class="actions no-print">
+    <button class="grey" id="printBtn">列印呢一程</button>
+    <button class="grey" id="clearBtn">清空 / 開新一程</button>
+  </div>
+</section>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const STORAGE_KEY = 'ambulance_trip_v2';
+  const positions = ['B1','B2','S1','S2','S3','S4'];
+  let data = [];
+  let meta = {date:'',car:'',t1:'',staff:''};
+
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    if (saved && Array.isArray(saved.data)) {
+      data = saved.data;
+      meta = {...meta, ...(saved.meta || {})};
+    } else if (Array.isArray(saved)) {
+      data = saved;
+    }
+  } catch (_) {}
+
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c =>
+    ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  function legs(p) {
+    if (p.from === '天水圍醫院' && p.to === '博愛醫院') return [1];
+    if (p.from === '天水圍醫院' && p.to === '屯門醫院') return [1,2];
+    if (p.from === '博愛醫院' && p.to === '屯門醫院') return [2];
+    return [];
+  }
+  function occupied(pos, leg, ignore = -1) {
+    return data.find((p,i) => i !== ignore && String(p.pos).split('+').includes(pos) && legs(p).includes(leg));
+  }
+  function blocked(pos) {
+    return data.find(p => p.infect === '是' && p.from === '天水圍醫院' &&
+      p.to === '博愛醫院' && String(p.pos).split('+').includes(pos));
+  }
+  function save() {
+    meta = {date:$('date').value,car:$('car').value,t1:$('t1').value,staff:$('staff').value};
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({data,meta})); }
+    catch (_) { show('無法保存資料，請檢查瀏覽器儲存空間或設定。', false); }
+  }
+  function show(message, ok) {
+    const m = $('msg');
+    m.textContent = message;
+    m.className = 'msg ' + (ok ? 'ok' : 'err');
+    m.hidden = false;
+  }
+  function add() {
+    const p = {
+      name:$('name').value.trim(), phone:$('phone').value.trim(),
+      from:$('from').value, to:$('to').value, pos:$('pos').value,
+      infect:$('infect').value, comp:Number($('comp').value || 0),
+      need:$('need').value.trim()
+    };
+    if (!p.name) return show('請填寫乘客姓名。', false);
+    if (p.from === '博愛醫院' && p.to === '博愛醫院') return show('博愛上車只可以前往屯門醫院。', false);
+    if (!Number.isInteger(p.comp) || p.comp < 0 || p.comp > 10) return show('陪同人數請輸入 0 至 10 的整數。', false);
+    const isSeat = p.pos.startsWith('S'), isPair = p.pos.includes('+');
+    if (p.infect === '是' && isSeat && !isPair) return show('傳染病座位病人要揀 S1+S2 或 S3+S4，佔兩個位。', false);
+    if (p.infect === '否' && isPair) return show('一般病人請揀單一座位。', false);
+    for (const seat of p.pos.split('+')) {
+      for (const leg of legs(p)) {
+        if (occupied(seat, leg)) return show(seat + ' 喺呢一段已經有人使用。', false);
+        if (leg === 2 && blocked(seat)) return show(seat + ' 曾由傳染病乘客使用，第二段封鎖待消毒。', false);
+      }
+    }
+    data.push(p); save(); render();
+    $('name').value=''; $('phone').value=''; $('need').value=''; $('comp').value='0';
+    show('已加入：' + p.name, true);
+  }
+  function render() {
+    $('map').innerHTML = positions.map(pos => {
+      const a = occupied(pos,1), b = occupied(pos,2), blk = blocked(pos);
+      const cell = p => p
+        ? `<span class="${p.infect === '是' ? 'infect' : ''}">${esc(p.name)}${p.infect === '是' ? ' ★' : ''}<br><small>去${esc(p.to)}</small></span>`
+        : '<span class="empty">空</span>';
+      const second = b ? cell(b) : (blk ? '<span class="blocked">封鎖待消毒</span>' : '<span class="empty">空</span>');
+      return `<tr><td><b>${pos}</b> ${pos[0] === 'B' ? '床' : '座'}</td><td>${cell(a)}</td><td>${second}</td></tr>`;
+    }).join('');
+
+    const freeBed = positions.slice(0,2).filter(p => !occupied(p,2) && !blocked(p)).length;
+    const freeSeat = positions.slice(2).filter(p => !occupied(p,2) && !blocked(p)).length;
+    $('summary').textContent = `博愛醫院第二段可用：床位 ${freeBed} 張，座位 ${freeSeat} 個（已扣除封鎖位置）`;
+
+    $('list').innerHTML = data.map((p,i) => `<tr>
+      <td>${esc(p.name)}</td><td>${esc(p.phone)}</td>
+      <td>${esc(p.from)} → ${esc(p.to)}</td><td>${esc(p.pos)}</td>
+      <td>${p.infect === '是' ? '★ 是' : '否'}</td>
+      <td>陪同 ${esc(p.comp)} 人${p.need ? '；' + esc(p.need) : ''}</td>
+      <td class="no-print"><button class="red" data-delete="${i}">刪除</button></td>
+    </tr>`).join('') || '<tr><td colspan="7" class="empty">未有乘客</td></tr>';
+  }
+
+  $('date').value = meta.date || new Date().toLocaleDateString('en-CA');
+  $('car').value = meta.car || '';
+  $('t1').value = meta.t1 || '';
+  $('staff').value = meta.staff || '';
+  ['date','car','t1','staff'].forEach(id => $(id).addEventListener('change', save));
+  $('addBtn').addEventListener('click', add);
+  $('printBtn').addEventListener('click', () => window.print());
+  $('clearBtn').addEventListener('click', () => {
+    if (confirm('確定清空所有乘客及本程資料，開新一程？')) {
+      data = []; meta = {date:new Date().toLocaleDateString('en-CA'),car:'',t1:'',staff:''};
+      $('date').value=meta.date; $('car').value=''; $('t1').value=''; $('staff').value='';
+      save(); render(); $('msg').hidden=true;
+    }
+  });
+  $('list').addEventListener('click', e => {
+    const btn = e.target.closest('[data-delete]');
+    if (!btn) return;
+    const i = Number(btn.dataset.delete);
+    if (Number.isInteger(i) && data[i]) {
+      if (confirm('確定刪除乘客「' + data[i].name + '」？')) {
+        data.splice(i,1); save(); render();
+      }
+    }
+  });
+  render();
+})();
+</script>
+</body>
+</html>
